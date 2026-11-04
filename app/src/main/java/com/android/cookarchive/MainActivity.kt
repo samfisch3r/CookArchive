@@ -186,6 +186,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                             }
                             MealPlanScreen(
                                 mealPlans = mealPlans,
+                                recipes = recipes,
                                 recipeWishes = recipeWishes,
                                 onCookRecipe = { recipeId ->
                                     viewModel.loadRecipe(recipeId)

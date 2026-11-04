@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.android.cookarchive.data.entities.MealPlan
 import com.android.cookarchive.data.entities.MealPlanWithRecipe
+import com.android.cookarchive.data.entities.RecipeWithDetails
 import com.android.cookarchive.util.WebSyncUtil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,6 +73,7 @@ fun getNext5Days(): List<DaySlot> {
 @Composable
 fun MealPlanScreen(
     mealPlans: List<MealPlanWithRecipe>,
+    recipes: List<RecipeWithDetails> = emptyList(),
     recipeWishes: List<WebSyncUtil.MealWish> = emptyList(),
     onCookRecipe: (Long) -> Unit,
     onAddCustomMealPlan: (String, String) -> Unit,
@@ -90,6 +92,7 @@ fun MealPlanScreen(
     var showCustomDialog by remember { mutableStateOf(false) }
     var targetSlotForCustomNote by remember { mutableStateOf<DaySlot?>(null) }
     var customNoteText by remember { mutableStateOf("") }
+    var pendingWishIdToDismiss by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
 
@@ -162,6 +165,13 @@ fun MealPlanScreen(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 recipeWishes.forEach { wish ->
+                                    val matchedRecipe = remember(wish, recipes) {
+                                        recipes.find { 
+                                            (wish.recipeId != null && it.recipe.id == wish.recipeId) ||
+                                            it.recipe.title.equals(wish.title, ignoreCase = true)
+                                        }
+                                    }
+
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.surface,
@@ -170,27 +180,65 @@ fun MealPlanScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(
-                                                text = wish.title,
-                                                fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Row {
-                                                IconButton(onClick = {
-                                                    targetSlotForCustomNote = daySlots.first()
-                                                    customNoteText = wish.title
-                                                    showCustomDialog = true
-                                                }) {
-                                                    Icon(
-                                                        Icons.Default.Add,
-                                                        contentDescription = "Schedule Wish",
-                                                        tint = MaterialTheme.colorScheme.primary
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable {
+                                                        if (matchedRecipe != null) {
+                                                            onCookRecipe(matchedRecipe.recipe.id)
+                                                        } else {
+                                                            targetSlotForCustomNote = daySlots.first()
+                                                            customNoteText = wish.title
+                                                            pendingWishIdToDismiss = wish.id
+                                                            showCustomDialog = true
+                                                        }
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (matchedRecipe != null && !matchedRecipe.recipe.imagePath.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = matchedRecipe.recipe.imagePath,
+                                                        contentDescription = null,
+                                                        modifier = Modifier
+                                                            .size(40.dp)
+                                                            .clip(RoundedCornerShape(6.dp)),
+                                                        contentScale = ContentScale.Crop
                                                     )
+                                                    Spacer(modifier = Modifier.width(10.dp))
+                                                }
+                                                Column {
+                                                    Text(
+                                                        text = wish.title,
+                                                        fontWeight = FontWeight.Bold,
+                                                        style = MaterialTheme.typography.bodyLarge
+                                                    )
+                                                    if (matchedRecipe != null) {
+                                                        Text(
+                                                            text = "Linked Recipe • ${matchedRecipe.recipe.category}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (matchedRecipe == null) {
+                                                    IconButton(onClick = {
+                                                        targetSlotForCustomNote = daySlots.first()
+                                                        customNoteText = wish.title
+                                                        pendingWishIdToDismiss = wish.id
+                                                        showCustomDialog = true
+                                                    }) {
+                                                        Icon(
+                                                            Icons.Default.Add,
+                                                            contentDescription = "Schedule Wish",
+                                                            tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
                                                 }
                                                 IconButton(onClick = { onDismissWish(wish.id) }) {
                                                     Icon(
@@ -294,7 +342,10 @@ fun MealPlanScreen(
 
         if (showCustomDialog && targetSlotForCustomNote != null) {
             AlertDialog(
-                onDismissRequest = { showCustomDialog = false },
+                onDismissRequest = { 
+                    showCustomDialog = false 
+                    pendingWishIdToDismiss = null
+                },
                 title = { Text("Add Custom Meal / Note") },
                 text = {
                     Column {
@@ -318,6 +369,10 @@ fun MealPlanScreen(
                         onClick = {
                             if (customNoteText.isNotBlank() && targetSlotForCustomNote != null) {
                                 onAddCustomMealPlan(customNoteText, targetSlotForCustomNote!!.isoDate)
+                                pendingWishIdToDismiss?.let { wishId ->
+                                    onDismissWish(wishId)
+                                    pendingWishIdToDismiss = null
+                                }
                                 showCustomDialog = false
                                 customNoteText = ""
                                 targetSlotForCustomNote = null
@@ -328,7 +383,10 @@ fun MealPlanScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCustomDialog = false }) {
+                    TextButton(onClick = { 
+                        showCustomDialog = false 
+                        pendingWishIdToDismiss = null
+                    }) {
                         Text("Cancel")
                     }
                 }

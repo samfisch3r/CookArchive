@@ -25,6 +25,7 @@ object WebSyncUtil {
     data class MealWish(
         val id: String,
         val title: String,
+        val recipeId: Long? = null,
         val requestedBy: String = "Familie",
         val timestamp: Long = System.currentTimeMillis()
     )
@@ -78,6 +79,7 @@ object WebSyncUtil {
                             MealWish(
                                 id = w.optString("id", System.currentTimeMillis().toString()),
                                 title = title,
+                                recipeId = if (w.has("recipeId") && !w.isNull("recipeId")) w.getLong("recipeId") else null,
                                 requestedBy = w.optString("requestedBy", "Familie"),
                                 timestamp = w.optLong("timestamp", System.currentTimeMillis())
                             )
@@ -180,6 +182,7 @@ object WebSyncUtil {
                 val wJson = JSONObject()
                 wJson.put("id", wish.id)
                 wJson.put("title", wish.title)
+                if (wish.recipeId != null) wJson.put("recipeId", wish.recipeId)
                 wJson.put("requestedBy", wish.requestedBy)
                 wJson.put("timestamp", wish.timestamp)
                 wishesArray.put(wJson)

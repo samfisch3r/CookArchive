@@ -60,6 +60,7 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
     val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
 
     private var loadRecipeJob: Job? = null
+    private var isWishesLoaded = false
 
     init {
         processPastMealPlans()
@@ -72,6 +73,7 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
                 WebSyncUtil.fetchWishesFromWeb()
             }
             _recipeWishes.value = wishes
+            isWishesLoaded = true
         }
     }
 
@@ -280,12 +282,19 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addCustomMealPlan(customTitle: String, date: String) {
         if (customTitle.isBlank()) return
+        val cleanTitle = customTitle.trim()
+        val matchingWish = _recipeWishes.value.find { wish ->
+            wish.title.equals(cleanTitle, ignoreCase = true)
+        }
+        if (matchingWish != null) {
+            _recipeWishes.value = _recipeWishes.value.filter { it.id != matchingWish.id }
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 dao.insertMealPlan(
                     MealPlan(
                         recipeId = null,
-                        customTitle = customTitle.trim(),
+                        customTitle = cleanTitle,
                         date = date,
                         mealType = "Custom"
                     )
@@ -301,6 +310,13 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
         selectedIngredients: List<Ingredient>,
         scaleFactor: Double = 1.0
     ) {
+        val matchingWish = _recipeWishes.value.find { wish ->
+            (wish.recipeId != null && wish.recipeId == recipe.id) ||
+            wish.title.equals(recipe.title, ignoreCase = true)
+        }
+        if (matchingWish != null) {
+            _recipeWishes.value = _recipeWishes.value.filter { it.id != matchingWish.id }
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 db.withTransaction {
@@ -440,7 +456,11 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             val recipesList = dao.getAllRecipes().firstOrNull() ?: emptyList()
             
             val remoteData = WebSyncUtil.fetchDataFromWeb()
-            _recipeWishes.value = remoteData.wishes
+            if (!isWishesLoaded) {
+                _recipeWishes.value = remoteData.wishes
+                isWishesLoaded = true
+            }
+            val activeWishes = _recipeWishes.value
 
             // Sync remote ratings into Room database so they are saved locally
             if (remoteData.ratings.isNotEmpty()) {
@@ -510,7 +530,7 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
                 daySlots = days,
                 mealPlansByDate = mealPlansByDate,
                 allRecipes = recipesList,
-                existingWishes = remoteData.wishes,
+                existingWishes = activeWishes,
                 mealHistory = historyEntries,
                 existingRatings = ratingEntries
             )
