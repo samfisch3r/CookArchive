@@ -96,29 +96,37 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun processPastMealPlansInternal() {
         val todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val recipesList = dao.getAllRecipesListSync()
+        val titleToRecipeMap = recipesList.associateBy { it.recipe.title.trim().lowercase() }
         
         db.withTransaction {
             val pastPlans = dao.getPastMealPlansSync(todayIso)
             if (pastPlans.isNotEmpty()) {
                 pastPlans.forEach { pastPlan ->
                     try {
+                        val resolvedRecipeId = pastPlan.mealPlan.recipeId
+                            ?: titleToRecipeMap[pastPlan.displayTitle.trim().lowercase()]?.recipe?.id
+
                         val pastDate = LocalDate.parse(pastPlan.mealPlan.date, DateTimeFormatter.ISO_LOCAL_DATE)
                         val lastCookedMs = pastDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        pastPlan.mealPlan.recipeId?.let { recipeId ->
-                            dao.updateRecipeCookStats(recipeId, lastCookedMs)
+
+                        if (resolvedRecipeId != null) {
+                            dao.updateRecipeCookStats(resolvedRecipeId, lastCookedMs)
                         }
+
                         dao.insertMealHistory(
                             MealHistoryItem(
-                                recipeId = pastPlan.mealPlan.recipeId,
+                                recipeId = resolvedRecipeId,
                                 title = pastPlan.displayTitle,
                                 date = pastPlan.mealPlan.date
                             )
                         )
+
+                        dao.deleteMealPlan(pastPlan.mealPlan)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
                 }
-                dao.deletePastMealPlans(todayIso)
                 dao.trimMealHistory()
             }
         }

@@ -8,11 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -38,10 +41,11 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class SortMode {
-    A_Z,
-    HIGHEST_RATED,
-    LEAST_RECENTLY_COOKED
+enum class SortMode(val label: String) {
+    A_Z("Name (A to Z)"),
+    HIGHEST_RATED("Highest Rated ⭐"),
+    LEAST_RECENTLY_COOKED("Least Recently Cooked"),
+    MOST_RECENTLY_COOKED("Recently Cooked")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,12 +63,14 @@ fun RecipeListScreen(
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var urlText by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var sortMode by remember { mutableStateOf(SortMode.A_Z) }
+    val recipeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val collator = remember {
         Collator.getInstance(Locale.getDefault()).apply {
@@ -89,6 +95,7 @@ fun RecipeListScreen(
                 if (itemRatings.isNotEmpty()) itemRatings.map { it.rating }.average() else 0.0
             }
             SortMode.LEAST_RECENTLY_COOKED -> list.sortedBy { it.recipe.lastCooked }
+            SortMode.MOST_RECENTLY_COOKED -> list.sortedByDescending { it.recipe.lastCooked }
         }
     }
 
@@ -96,6 +103,10 @@ fun RecipeListScreen(
         errorEvents.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
+    }
+
+    LaunchedEffect(sortMode) {
+        recipeListState.scrollToItem(0)
     }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -128,18 +139,68 @@ fun RecipeListScreen(
             TopAppBar(
                 title = { Text("Recipes") },
                 actions = {
-                    IconButton(onClick = {
-                        sortMode = when (sortMode) {
-                            SortMode.A_Z -> SortMode.HIGHEST_RATED
-                            SortMode.HIGHEST_RATED -> SortMode.LEAST_RECENTLY_COOKED
-                            SortMode.LEAST_RECENTLY_COOKED -> SortMode.A_Z
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = "Sort Recipes",
+                                tint = if (sortMode != SortMode.A_Z) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            )
                         }
-                    }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = "Sort Recipes",
-                            tint = if (sortMode != SortMode.A_Z) MaterialTheme.colorScheme.primary else LocalContentColor.current
-                        )
+
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Name (A to Z)") },
+                                leadingIcon = {
+                                    if (sortMode == SortMode.A_Z) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                onClick = {
+                                    sortMode = SortMode.A_Z
+                                    showSortMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Highest Rated ⭐") },
+                                leadingIcon = {
+                                    if (sortMode == SortMode.HIGHEST_RATED) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                onClick = {
+                                    sortMode = SortMode.HIGHEST_RATED
+                                    showSortMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Least Recently Cooked") },
+                                leadingIcon = {
+                                    if (sortMode == SortMode.LEAST_RECENTLY_COOKED) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                onClick = {
+                                    sortMode = SortMode.LEAST_RECENTLY_COOKED
+                                    showSortMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Recently Cooked") },
+                                leadingIcon = {
+                                    if (sortMode == SortMode.MOST_RECENTLY_COOKED) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                onClick = {
+                                    sortMode = SortMode.MOST_RECENTLY_COOKED
+                                    showSortMenu = false
+                                }
+                            )
+                        }
                     }
 
                     Box {
@@ -191,7 +252,7 @@ fun RecipeListScreen(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
                 placeholder = { Text("Search recipes, categories, or ingredients...") },
                 singleLine = true,
                 trailingIcon = {
@@ -202,6 +263,38 @@ fun RecipeListScreen(
                     }
                 }
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${filteredRecipes.size} recipe${if (filteredRecipes.size != 1) "s" else ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+
+                FilterChip(
+                    selected = sortMode != SortMode.A_Z,
+                    onClick = { showSortMenu = true },
+                    label = {
+                        Text(
+                            text = sortMode.label,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
 
             if (isLoading) {
                 Box(
@@ -230,6 +323,7 @@ fun RecipeListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = recipeListState,
                     contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
                     items(filteredRecipes, key = { it.recipe.id }) { item ->

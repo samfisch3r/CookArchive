@@ -72,7 +72,7 @@ interface RecipeDao {
     @Query("DELETE FROM meal_plans WHERE date < :todayIso")
     fun deletePastMealPlans(todayIso: String)
 
-    @Query("UPDATE recipes SET cookCount = cookCount + 1, lastCooked = :lastCookedMs WHERE id = :recipeId")
+    @Query("UPDATE recipes SET cookCount = cookCount + 1, lastCooked = MAX(lastCooked, :lastCookedMs) WHERE id = :recipeId")
     fun updateRecipeCookStats(recipeId: Long, lastCookedMs: Long)
 
     @Query("UPDATE recipes SET currentServings = :servings WHERE id = :recipeId")

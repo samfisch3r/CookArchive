@@ -3,7 +3,9 @@ package com.android.cookarchive.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -38,6 +40,7 @@ fun ShoppingListScreen(
     var unitInput by remember { mutableStateOf("") }
 
     var itemToEdit by remember { mutableStateOf<ShoppingListItem?>(null) }
+    val shoppingListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val collator = remember {
         Collator.getInstance(Locale.getDefault()).apply {
@@ -153,11 +156,12 @@ fun ShoppingListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = shoppingListState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (pendingItems.isNotEmpty()) {
-                        items(pendingItems, key = { it.id }) { item ->
+                        items(pendingItems, key = { "pending_${it.id}" }) { item ->
                             ShoppingRow(
                                 item = item,
                                 onToggleBought = { onToggleBought(item) },
@@ -168,7 +172,7 @@ fun ShoppingListScreen(
                     }
 
                     if (boughtItems.isNotEmpty()) {
-                        item {
+                        item(key = "header_bought_items") {
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
                                 text = "In Cart (${boughtItems.size})",
@@ -178,7 +182,7 @@ fun ShoppingListScreen(
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                         }
-                        items(boughtItems, key = { it.id }) { item ->
+                        items(boughtItems, key = { "bought_${it.id}" }) { item ->
                             ShoppingRow(
                                 item = item,
                                 onToggleBought = { onToggleBought(item) },
