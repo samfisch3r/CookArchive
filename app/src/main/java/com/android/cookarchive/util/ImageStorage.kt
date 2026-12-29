@@ -32,31 +32,35 @@ object ImageStorage {
                     connectTimeout = 12000
                     readTimeout = 12000
                 }
-                
-                val code = connection.responseCode
-                if (code == HttpURLConnection.HTTP_MOVED_PERM || 
-                    code == HttpURLConnection.HTTP_MOVED_TEMP || 
-                    code == HttpURLConnection.HTTP_SEE_OTHER || 
-                    code == 307 || code == 308
-                ) {
-                    val location = connection.getHeaderField("Location")
-                    if (!location.isNullOrBlank()) {
-                        currentUrl = location
-                        redirects++
-                        continue
+
+                try {
+                    val code = connection.responseCode
+                    if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                        code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        code == HttpURLConnection.HTTP_SEE_OTHER ||
+                        code == 307 || code == 308
+                    ) {
+                        val location = connection.getHeaderField("Location")
+                        if (!location.isNullOrBlank()) {
+                            currentUrl = URL(url, location).toString()
+                            redirects++
+                            continue
+                        }
                     }
-                }
-                
-                if (code != HttpURLConnection.HTTP_OK) {
-                    Log.w(TAG, "HTTP error $code fetching image from: $currentUrl")
-                    return@withContext null
-                }
 
-                val bitmap = connection.inputStream.use { input ->
-                    BitmapFactory.decodeStream(input)
-                } ?: return@withContext null
+                    if (code != HttpURLConnection.HTTP_OK) {
+                        Log.w(TAG, "HTTP error $code fetching image from: $currentUrl")
+                        return@withContext null
+                    }
 
-                return@withContext saveBitmap(context, bitmap)
+                    val bitmap = connection.inputStream.use { input ->
+                        BitmapFactory.decodeStream(input)
+                    } ?: return@withContext null
+
+                    return@withContext saveBitmap(context, bitmap)
+                } finally {
+                    connection.disconnect()
+                }
             }
             null
         } catch (e: Exception) {

@@ -40,8 +40,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                getDefaultProguardFile("proguard-android-optimize.txt")
             )
         }
     }
@@ -85,7 +84,6 @@ dependencies {
     
     // Scraping & Network
     implementation(libs.jsoup)
-    implementation(libs.google.generativeai)
 
     // Tooling / Testing
     debugImplementation(libs.compose.ui.tooling)
@@ -94,6 +92,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 }
 
+// Compose BOM 2026.12.00 (Compose 1.13.1) targets compileSdk 37.1; re-enable once SDK 37.1+ is installed.
 tasks.withType<com.android.build.gradle.internal.tasks.CheckAarMetadataTask>().configureEach {
     enabled = false
 }

@@ -108,9 +108,17 @@ object BackupUtil {
             }
             rootJson.put("ratings", ratingsArray)
 
-            // Write ZIP stream to destUri
-            context.contentResolver.openOutputStream(destUri)?.use { outStream ->
-                ZipOutputStream(outStream).use { zipOut ->
+            // Write ZIP stream to destUri using "wt" to truncate any existing file when replacing
+            val outStream = try {
+                context.contentResolver.openOutputStream(destUri, "wt")
+            } catch (_: IllegalArgumentException) {
+                context.contentResolver.openOutputStream(destUri, "rwt")
+            } catch (_: UnsupportedOperationException) {
+                context.contentResolver.openOutputStream(destUri, "rwt")
+            } ?: return@withContext false
+
+            outStream.use { stream ->
+                ZipOutputStream(stream).use { zipOut ->
                     // 1. Write data.json formatted with indentations for easy human editing
                     val jsonBytes = rootJson.toString(2).toByteArray(Charsets.UTF_8)
                     zipOut.putNextEntry(ZipEntry("data.json"))
@@ -118,7 +126,7 @@ object BackupUtil {
                     zipOut.closeEntry()
 
                     // 2. Write image files
-                    imagesToZip.forEach { imgFile ->
+                    imagesToZip.distinctBy { it.name }.forEach { imgFile ->
                         zipOut.putNextEntry(ZipEntry("images/${imgFile.name}"))
                         FileInputStream(imgFile).use { fis ->
                             fis.copyTo(zipOut)
@@ -151,14 +159,16 @@ object BackupUtil {
                         while (entry != null) {
                             val entryName = entry.name
                             if (entryName == "data.json" || entryName.endsWith("/data.json")) {
-                                jsonText = zipIn.bufferedReader().use { it.readText() }
+                                jsonText = zipIn.readBytes().toString(Charsets.UTF_8)
                             } else if ((entryName.startsWith("images/") || entryName.contains("/images/")) && !entry.isDirectory) {
                                 val fileName = File(entryName).name
-                                val destFile = File(imagesDir, fileName)
-                                FileOutputStream(destFile).use { fos ->
-                                    zipIn.copyTo(fos)
+                                if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
+                                    val destFile = File(imagesDir, fileName)
+                                    FileOutputStream(destFile).use { fos ->
+                                        zipIn.copyTo(fos)
+                                    }
+                                    extractedImages[fileName] = destFile
                                 }
-                                extractedImages[fileName] = destFile
                             }
                             zipIn.closeEntry()
                             entry = zipIn.nextEntry

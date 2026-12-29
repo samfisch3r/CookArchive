@@ -33,7 +33,10 @@ import coil.compose.AsyncImage
 import com.android.cookarchive.data.entities.RecipeRating
 import com.android.cookarchive.data.entities.RecipeWithDetails
 import com.android.cookarchive.util.PdfUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +70,7 @@ fun RecipeListScreen(
     var urlText by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var sortMode by remember { mutableStateOf(SortMode.A_Z) }
@@ -78,24 +82,29 @@ fun RecipeListScreen(
         }
     }
 
-    val query = searchQuery.trim()
-    val filteredRecipes = recipes.filter { item ->
-        query.isEmpty() ||
-        item.recipe.title.contains(query, ignoreCase = true) ||
-        item.recipe.category.contains(query, ignoreCase = true) ||
-        item.ingredients.any { it.name.contains(query, ignoreCase = true) }
-    }.let { list ->
+    val filteredRecipes = remember(recipes, ratings, searchQuery, sortMode) {
+        val query = searchQuery.trim()
+        val filtered = recipes.filter { item ->
+            query.isEmpty() ||
+                item.recipe.title.contains(query, ignoreCase = true) ||
+                item.recipe.category.contains(query, ignoreCase = true) ||
+                item.ingredients.any { it.name.contains(query, ignoreCase = true) }
+        }
         when (sortMode) {
-            SortMode.A_Z -> list.sortedWith { r1, r2 -> collator.compare(r1.recipe.title, r2.recipe.title) }
-            SortMode.HIGHEST_RATED -> list.sortedByDescending { item ->
-                val itemRatings = ratings.filter {
-                    (it.recipeId != null && it.recipeId == item.recipe.id) ||
-                    it.title.equals(item.recipe.title, ignoreCase = true)
+            SortMode.A_Z -> filtered.sortedWith { r1, r2 -> collator.compare(r1.recipe.title, r2.recipe.title) }
+            SortMode.HIGHEST_RATED -> {
+                val ratingsByRecipeId = ratings.filter { it.recipeId != null }.groupBy { it.recipeId }
+                val ratingsByTitle = ratings.groupBy { it.title.lowercase(Locale.ROOT) }
+                filtered.sortedByDescending { item ->
+                    val matched = buildSet {
+                        ratingsByRecipeId[item.recipe.id]?.let { addAll(it) }
+                        ratingsByTitle[item.recipe.title.lowercase(Locale.ROOT)]?.let { addAll(it) }
+                    }
+                    if (matched.isNotEmpty()) matched.map { it.rating }.average() else 0.0
                 }
-                if (itemRatings.isNotEmpty()) itemRatings.map { it.rating }.average() else 0.0
             }
-            SortMode.LEAST_RECENTLY_COOKED -> list.sortedBy { it.recipe.lastCooked }
-            SortMode.MOST_RECENTLY_COOKED -> list.sortedByDescending { it.recipe.lastCooked }
+            SortMode.LEAST_RECENTLY_COOKED -> filtered.sortedBy { it.recipe.lastCooked }
+            SortMode.MOST_RECENTLY_COOKED -> filtered.sortedByDescending { it.recipe.lastCooked }
         }
     }
 
@@ -113,23 +122,41 @@ fun RecipeListScreen(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            val bitmaps = uris.map { uri ->
-                val source = ImageDecoder.createSource(context.contentResolver, uri)
-                ImageDecoder.decodeBitmap(source)
-            }
-            onAddRecipesFromImages(bitmaps)
             showDialog = false
+            scope.launch {
+                val bitmaps = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        try {
+                            val source = ImageDecoder.createSource(context.contentResolver, uri)
+                            ImageDecoder.decodeBitmap(source)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+                if (bitmaps.isNotEmpty()) {
+                    onAddRecipesFromImages(bitmaps)
+                } else {
+                    snackbarHostState.showSnackbar("Could not read selected image(s).")
+                }
+            }
         }
     }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            val bitmaps = PdfUtil.pdfToBitmaps(context, it)
-            if (bitmaps.isNotEmpty()) {
-                onAddRecipesFromImages(bitmaps)
-                showDialog = false
+        uri?.let { selectedUri ->
+            showDialog = false
+            scope.launch {
+                val bitmaps = withContext(Dispatchers.IO) {
+                    PdfUtil.pdfToBitmaps(context, selectedUri)
+                }
+                if (bitmaps.isNotEmpty()) {
+                    onAddRecipesFromImages(bitmaps)
+                } else {
+                    snackbarHostState.showSnackbar("Could not read selected PDF.")
+                }
             }
         }
     }

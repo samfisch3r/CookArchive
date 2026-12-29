@@ -53,6 +53,9 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val _recipeWishes = MutableStateFlow<List<WebSyncUtil.MealWish>>(emptyList())
     val recipeWishes: StateFlow<List<WebSyncUtil.MealWish>> = _recipeWishes.asStateFlow()
 
@@ -74,6 +77,37 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             }
             _recipeWishes.value = wishes
             isWishesLoaded = true
+        }
+    }
+
+    fun refreshMenuPlan() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                withContext(Dispatchers.IO) {
+                    processPastMealPlansInternal()
+                    val remoteData = WebSyncUtil.fetchDataFromWeb()
+                    _recipeWishes.value = remoteData.wishes
+                    isWishesLoaded = true
+
+                    if (remoteData.ratings.isNotEmpty()) {
+                        val roomRatings = remoteData.ratings.map { r ->
+                            RecipeRating(
+                                id = r.id,
+                                recipeId = r.recipeId,
+                                title = r.title,
+                                rating = r.rating,
+                                date = r.date,
+                                comment = r.comment,
+                                timestamp = r.timestamp
+                            )
+                        }
+                        dao.insertRatings(roomRatings)
+                    }
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 
@@ -147,14 +181,14 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val normalizedUrl = RecipeScraper.normalizeUrl(url)
 
-                var scraped = withContext(Dispatchers.IO) {
-                    RecipeScraper.scrapeFromUrl(normalizedUrl)
+                val fetchResult = withContext(Dispatchers.IO) {
+                    RecipeScraper.fetchAndScrape(normalizedUrl)
                 }
 
+                var scraped = fetchResult?.scrapedRecipe
+
                 if (scraped == null || (scraped.ingredients.isEmpty() && scraped.steps.isEmpty())) {
-                    val webpageData = withContext(Dispatchers.IO) {
-                        RecipeScraper.fetchWebpageData(normalizedUrl)
-                    }
+                    val webpageData = fetchResult?.webpageData
                     if (webpageData != null && webpageData.text.isNotBlank()) {
                         val aiScraped = withContext(Dispatchers.IO) {
                             RecipeAIParser.parseFromWebText(webpageData.text)
@@ -250,16 +284,38 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateRecipe(recipe: Recipe, ingredients: List<Ingredient>, steps: List<InstructionStep>) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                db.withTransaction {
-                    dao.insertRecipe(recipe)
-                    dao.deleteIngredientsByRecipeId(recipe.id)
-                    dao.insertIngredients(ingredients.map { it.copy(recipeId = recipe.id) })
-                    dao.deleteStepsByRecipeId(recipe.id)
-                    dao.insertSteps(steps.map { it.copy(recipeId = recipe.id) })
+            val savedRecipeId = withContext(Dispatchers.IO) {
+                val oldDetails = if (recipe.id != 0L) dao.getRecipeById(recipe.id).firstOrNull() else null
+                val oldImagePaths = buildSet {
+                    oldDetails?.recipe?.imagePath?.let { add(it) }
+                    oldDetails?.steps?.mapNotNullTo(this) { it.stepImagePath }
                 }
+
+                val targetId = db.withTransaction {
+                    val id = if (recipe.id != 0L) {
+                        dao.updateRecipe(recipe)
+                        recipe.id
+                    } else {
+                        dao.insertRecipe(recipe)
+                    }
+                    dao.deleteIngredientsByRecipeId(id)
+                    dao.insertIngredients(ingredients.map { it.copy(recipeId = id) })
+                    dao.deleteStepsByRecipeId(id)
+                    dao.insertSteps(steps.map { it.copy(recipeId = id) })
+                    id
+                }
+
+                val newImagePaths = buildSet {
+                    recipe.imagePath?.let { add(it) }
+                    steps.mapNotNullTo(this) { it.stepImagePath }
+                }
+                (oldImagePaths - newImagePaths).forEach { orphanedPath ->
+                    ImageStorage.deleteImage(orphanedPath)
+                }
+
+                targetId
             }
-            loadRecipe(recipe.id)
+            loadRecipe(savedRecipeId)
             syncMealPlanToWeb()
         }
     }
@@ -336,31 +392,34 @@ class RecipeViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     )
 
-                    val existingItems = dao.getAllShoppingItemsListSync()
+                    val existingItems = dao.getAllShoppingItemsListSync().toMutableList()
 
                     selectedIngredients.forEach { selected ->
                         val scaledQty = selected.quantity * scaleFactor
                         val cleanName = selected.name.trim()
                         val cleanUnit = selected.unit.trim()
 
-                        val match = existingItems.find { item ->
+                        val matchIndex = existingItems.indexOfFirst { item ->
                             !item.isBought &&
                                 item.name.equals(cleanName, ignoreCase = true) &&
                                 item.unit.equals(cleanUnit, ignoreCase = true)
                         }
 
-                        if (match != null) {
-                            val updatedItem = match.copy(quantity = match.quantity + scaledQty)
-                            dao.updateShoppingItem(updatedItem)
-                        } else {
-                            dao.insertShoppingItem(
-                                ShoppingListItem(
-                                    name = cleanName,
-                                    quantity = scaledQty,
-                                    unit = cleanUnit,
-                                    originRecipe = recipe.title
-                                )
+                        if (matchIndex != -1) {
+                            val updatedItem = existingItems[matchIndex].copy(
+                                quantity = existingItems[matchIndex].quantity + scaledQty
                             )
+                            dao.updateShoppingItem(updatedItem)
+                            existingItems[matchIndex] = updatedItem
+                        } else {
+                            val newItem = ShoppingListItem(
+                                name = cleanName,
+                                quantity = scaledQty,
+                                unit = cleanUnit,
+                                originRecipe = recipe.title
+                            )
+                            val newId = dao.insertShoppingItem(newItem)
+                            existingItems.add(newItem.copy(id = newId))
                         }
                     }
                 }

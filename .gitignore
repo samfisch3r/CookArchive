@@ -29,5 +29,5 @@ Thumbs.db
 .externalNativeBuild
 .cxx
 
-# Exclude web frontend configuration
-web
+# Netlify local state
+.netlify/

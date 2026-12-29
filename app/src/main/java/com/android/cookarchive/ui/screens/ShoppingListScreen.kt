@@ -48,8 +48,12 @@ fun ShoppingListScreen(
         }
     }
 
-    val pendingItems = shoppingItems.filter { !it.isBought }.sortedWith { i1, i2 -> collator.compare(i1.name, i2.name) }
-    val boughtItems = shoppingItems.filter { it.isBought }.sortedWith { i1, i2 -> collator.compare(i1.name, i2.name) }
+    val pendingItems = remember(shoppingItems) {
+        shoppingItems.filter { !it.isBought }.sortedWith { i1, i2 -> collator.compare(i1.name, i2.name) }
+    }
+    val boughtItems = remember(shoppingItems) {
+        shoppingItems.filter { it.isBought }.sortedWith { i1, i2 -> collator.compare(i1.name, i2.name) }
+    }
 
     Scaffold(
         topBar = {

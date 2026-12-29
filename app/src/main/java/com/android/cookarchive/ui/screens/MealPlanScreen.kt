@@ -31,14 +31,13 @@ import coil.compose.AsyncImage
 import com.android.cookarchive.data.entities.MealPlan
 import com.android.cookarchive.data.entities.MealPlanWithRecipe
 import com.android.cookarchive.data.entities.RecipeWithDetails
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.android.cookarchive.util.WebSyncUtil
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
 
 data class DaySlot(
     val isoDate: String,
@@ -46,8 +45,7 @@ data class DaySlot(
     val formattedDateStr: String
 )
 
-fun getNext5Days(): List<DaySlot> {
-    val today = LocalDate.now()
+fun getNext5Days(today: LocalDate = LocalDate.now()): List<DaySlot> {
     val isoFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     val monthDayFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
 
@@ -76,6 +74,7 @@ fun MealPlanScreen(
     mealPlans: List<MealPlanWithRecipe>,
     recipes: List<RecipeWithDetails> = emptyList(),
     recipeWishes: List<WebSyncUtil.MealWish> = emptyList(),
+    isRefreshing: Boolean = false,
     onCookRecipe: (Long) -> Unit,
     onAddCustomMealPlan: (String, String) -> Unit,
     onMoveMealPlan: (Long, String) -> Unit,
@@ -83,12 +82,18 @@ fun MealPlanScreen(
     onDismissWish: (String) -> Unit = {},
     onRefreshWishes: () -> Unit = {}
 ) {
-    val daySlots = remember { getNext5Days() }
-    val mealPlansByDate = mealPlans.groupBy { it.mealPlan.date }
-    val context = LocalContext.current
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val current = LocalDate.now()
+        if (current != today) {
+            today = current
+            onRefreshWishes()
+        }
+    }
 
-    var isRefreshing by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val daySlots = remember(today) { getNext5Days(today) }
+    val mealPlansByDate = remember(mealPlans) { mealPlans.groupBy { it.mealPlan.date } }
+    val context = LocalContext.current
 
     var showCustomDialog by remember { mutableStateOf(false) }
     var targetSlotForCustomNote by remember { mutableStateOf<DaySlot?>(null) }
@@ -128,12 +133,8 @@ fun MealPlanScreen(
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
-                scope.launch {
-                    isRefreshing = true
-                    onRefreshWishes()
-                    delay(800.milliseconds)
-                    isRefreshing = false
-                }
+                today = LocalDate.now()
+                onRefreshWishes()
             },
             modifier = Modifier
                 .padding(padding)

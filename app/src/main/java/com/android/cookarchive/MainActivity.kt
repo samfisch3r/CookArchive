@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -41,11 +42,11 @@ enum class MainTab {
     ShoppingList
 }
 
-sealed class SubScreen {
-    object None : SubScreen()
-    object Detail : SubScreen()
-    object Edit : SubScreen()
-    object Cooking : SubScreen()
+enum class SubScreen {
+    None,
+    Detail,
+    Edit,
+    Cooking
 }
 
 @Composable
@@ -57,12 +58,13 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
 
     val currentRecipe by viewModel.currentRecipe.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val recipeWishes by viewModel.recipeWishes.collectAsState()
 
     val plannedDates = remember(mealPlans) { mealPlans.map { it.mealPlan.date }.toSet() }
 
-    var activeTab by remember { mutableStateOf(MainTab.MenuPlan) }
-    var activeSubScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
+    var activeTab by rememberSaveable { mutableStateOf(MainTab.MenuPlan) }
+    var activeSubScreen by rememberSaveable { mutableStateOf(SubScreen.None) }
 
     val context = LocalContext.current
 
@@ -130,7 +132,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
     ) { padding ->
         Box(modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
             when (activeSubScreen) {
-                is SubScreen.Detail -> {
+                SubScreen.Detail -> {
                     currentRecipe?.let { recipe ->
                         RecipeDetailScreen(
                             recipeWithDetails = recipe,
@@ -158,7 +160,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                         )
                     }
                 }
-                is SubScreen.Edit -> {
+                SubScreen.Edit -> {
                     currentRecipe?.let { recipe ->
                         EditRecipeScreen(
                             recipeWithDetails = recipe,
@@ -170,7 +172,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                         )
                     }
                 }
-                is SubScreen.Cooking -> {
+                SubScreen.Cooking -> {
                     currentRecipe?.let { recipe ->
                         CookingModeScreen(
                             recipeWithDetails = recipe,
@@ -178,7 +180,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                         )
                     }
                 }
-                is SubScreen.None -> {
+                SubScreen.None -> {
                     when (activeTab) {
                         MainTab.MenuPlan -> {
                             LaunchedEffect(Unit) {
@@ -188,6 +190,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                                 mealPlans = mealPlans,
                                 recipes = recipes,
                                 recipeWishes = recipeWishes,
+                                isRefreshing = isRefreshing,
                                 onCookRecipe = { recipeId ->
                                     viewModel.loadRecipe(recipeId)
                                     activeSubScreen = SubScreen.Detail
@@ -205,7 +208,7 @@ fun MainContent(viewModel: RecipeViewModel = viewModel()) {
                                     viewModel.dismissWish(wishId)
                                 },
                                 onRefreshWishes = {
-                                    viewModel.fetchRecipeWishes()
+                                    viewModel.refreshMenuPlan()
                                 }
                             )
                         }

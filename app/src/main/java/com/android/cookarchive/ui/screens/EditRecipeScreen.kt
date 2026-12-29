@@ -78,6 +78,7 @@ fun EditRecipeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeStepIndex by remember { mutableIntStateOf(-1) }
+    val newlyCreatedImagePaths = remember { mutableListOf<String>() }
 
     val mainImagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -90,6 +91,7 @@ fun EditRecipeScreen(
                     val localPath = ImageStorage.saveBitmap(context, bitmap)
                     if (localPath != null) {
                         withContext(Dispatchers.Main) {
+                            newlyCreatedImagePaths.add(localPath)
                             imagePath = localPath
                         }
                     }
@@ -113,7 +115,10 @@ fun EditRecipeScreen(
                     if (localPath != null) {
                         withContext(Dispatchers.Main) {
                             if (targetIndex in steps.indices) {
+                                newlyCreatedImagePaths.add(localPath)
                                 steps[targetIndex] = steps[targetIndex].copy(stepImagePath = localPath)
+                            } else {
+                                withContext(Dispatchers.IO) { ImageStorage.deleteImage(localPath) }
                             }
                         }
                     }
@@ -129,7 +134,14 @@ fun EditRecipeScreen(
             TopAppBar(
                 title = { Text("Edit Recipe") },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    IconButton(onClick = {
+                        val toDelete = newlyCreatedImagePaths.toList()
+                        newlyCreatedImagePaths.clear()
+                        scope.launch(Dispatchers.IO) {
+                            toDelete.forEach { ImageStorage.deleteImage(it) }
+                        }
+                        onCancel()
+                    }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Cancel")
                     }
                 },
@@ -155,6 +167,17 @@ fun EditRecipeScreen(
                         }
                         val updatedSteps = steps.mapIndexed { index, step ->
                             step.copy(stepNumber = index + 1)
+                        }
+                        val retainedPaths = buildSet {
+                            imagePath?.let { add(it) }
+                            updatedSteps.mapNotNullTo(this) { it.stepImagePath }
+                        }
+                        val unusedNewPaths = newlyCreatedImagePaths.filter { it !in retainedPaths }
+                        newlyCreatedImagePaths.clear()
+                        if (unusedNewPaths.isNotEmpty()) {
+                            scope.launch(Dispatchers.IO) {
+                                unusedNewPaths.forEach { ImageStorage.deleteImage(it) }
+                            }
                         }
                         onSave(RecipeWithDetails(updatedRecipe, finalIngredients, updatedSteps))
                     }) {

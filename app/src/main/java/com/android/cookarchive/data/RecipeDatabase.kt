@@ -42,84 +42,54 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-val MIGRATION_6_7 = object : Migration(6, 7) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL("ALTER TABLE `meal_history` ADD COLUMN `recipeId` INTEGER DEFAULT NULL")
-        } catch (e: Exception) {
-            e.printStackTrace()
+private fun migrateMealHistoryAndRatings(db: SupportSQLiteDatabase) {
+    var hasRecipeIdColumn = false
+    db.query("PRAGMA table_info(`meal_history`)").use { cursor ->
+        val nameIndex = cursor.getColumnIndex("name")
+        while (cursor.moveToNext()) {
+            if (nameIndex != -1 && cursor.getString(nameIndex) == "recipeId") {
+                hasRecipeIdColumn = true
+                break
+            }
         }
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `recipe_ratings` (
-                `id` TEXT NOT NULL,
-                `recipeId` INTEGER,
-                `title` TEXT NOT NULL,
-                `rating` INTEGER NOT NULL,
-                `date` TEXT NOT NULL,
-                `comment` TEXT,
-                `timestamp` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
-            )
-            """.trimIndent()
-        )
     }
+    if (!hasRecipeIdColumn) {
+        db.execSQL("ALTER TABLE `meal_history` ADD COLUMN `recipeId` INTEGER DEFAULT NULL")
+    }
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `recipe_ratings` (
+            `id` TEXT NOT NULL,
+            `recipeId` INTEGER,
+            `title` TEXT NOT NULL,
+            `rating` INTEGER NOT NULL,
+            `date` TEXT NOT NULL,
+            `comment` TEXT,
+            `timestamp` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+        )
+        """.trimIndent()
+    )
+}
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) = migrateMealHistoryAndRatings(db)
 }
 
 val MIGRATION_7_8 = object : Migration(7, 8) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL("ALTER TABLE `meal_history` ADD COLUMN `recipeId` INTEGER DEFAULT NULL")
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `recipe_ratings` (
-                `id` TEXT NOT NULL,
-                `recipeId` INTEGER,
-                `title` TEXT NOT NULL,
-                `rating` INTEGER NOT NULL,
-                `date` TEXT NOT NULL,
-                `comment` TEXT,
-                `timestamp` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
-            )
-            """.trimIndent()
-        )
-    }
+    override fun migrate(db: SupportSQLiteDatabase) = migrateMealHistoryAndRatings(db)
 }
 
 val MIGRATION_6_8 = object : Migration(6, 8) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL("ALTER TABLE `meal_history` ADD COLUMN `recipeId` INTEGER DEFAULT NULL")
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        db.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `recipe_ratings` (
-                `id` TEXT NOT NULL,
-                `recipeId` INTEGER,
-                `title` TEXT NOT NULL,
-                `rating` INTEGER NOT NULL,
-                `date` TEXT NOT NULL,
-                `comment` TEXT,
-                `timestamp` INTEGER NOT NULL,
-                PRIMARY KEY(`id`)
-            )
-            """.trimIndent()
-        )
-    }
+    override fun migrate(db: SupportSQLiteDatabase) = migrateMealHistoryAndRatings(db)
 }
 
 @Database(
     entities = [
-        Recipe::class, 
-        Ingredient::class, 
-        InstructionStep::class, 
-        MealPlan::class, 
+        Recipe::class,
+        Ingredient::class,
+        InstructionStep::class,
+        MealPlan::class,
         ShoppingListItem::class,
         MealHistoryItem::class,
         RecipeRating::class
@@ -146,9 +116,8 @@ abstract class RecipeDatabase : RoomDatabase() {
                     RecipeDatabase::class.java,
                     "recipe_database"
                 )
-                .addMigrations(MIGRATION_3_4, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_6_8)
-                .fallbackToDestructiveMigration(true)
-                .build()
+                    .addMigrations(MIGRATION_3_4, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_6_8)
+                    .build()
                 INSTANCE = instance
                 instance
             }

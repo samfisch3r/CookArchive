@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CookArchive - Haushalts-Essensplan</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #121316;
+      --card-bg: #1e2025;
+      --card-hover: #262930;
+      --primary: #80caff;
+      --primary-container: #004b72;
+      --text: #e1e2e8;
+      --text-muted: #8e919a;
+      --border: #2c2f38;
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8f9fe;
+        --card-bg: #ffffff;
+        --card-hover: #f1f3f9;
+        --primary: #006399;
+        --primary-container: #cbe6ff;
+        --text: #191c20;
+        --text-muted: #71777f;
+        --border: #e0e2ec;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%;
+      max-width: 600px;
+      margin-bottom: 24px;
+      text-align: center;
+    }
+
+    .header-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      background-color: #22c55e;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 8px #22c55e88;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .day-card, .wish-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    .day-header, .wish-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+    }
+
+    .day-title, .wish-section-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .day-date {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .meal-list, .wish-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .meal-item, .wish-item {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      background-color: var(--bg);
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .meal-img {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      object-fit: cover;
+      background-color: var(--card-hover);
+      flex-shrink: 0;
+    }
+
+    .meal-info, .wish-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meal-title, .wish-title {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .empty-state {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 8px 0;
+    }
+
+    .no-image {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+    }
+
+    /* History List Styles */
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: var(--bg);
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .history-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .history-date {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Star Rating Styles */
+    .star-rating {
+      display: inline-flex;
+      gap: 3px;
+      font-size: 18px;
+      cursor: pointer;
+      user-select: none;
+      margin-top: 4px;
+    }
+
+    .star {
+      color: var(--border);
+      transition: color 0.15s ease, transform 0.15s ease;
+    }
+
+    .star:hover {
+      transform: scale(1.25);
+    }
+
+    .star.filled {
+      color: #f59e0b;
+    }
+
+    /* Wish Form Styles */
+    .wish-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    select, input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: var(--primary);
+    }
+
+    .btn-submit {
+      padding: 12px;
+      background-color: var(--primary);
+      color: #000;
+      font-weight: 700;
+      font-size: 15px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    .btn-submit:hover {
+      opacity: 0.9;
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    footer {
+      margin-top: 32px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-title">🍳 Essensplan</div>
+    <div class="status-badge">
+      <span class="dot" id="status-dot"></span>
+      <span id="update-time">Lade Cache...</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. 5-Day Menu Cards Container -->
+    <div id="menu-cards-container" class="container">
+      <div style="text-align: center; padding: 40px; color: var(--text-muted);">
+        Lade Essensplan...
+      </div>
+    </div>
+
+    <!-- 2. Active Wishes Cards Container -->
+    <div id="wishes-cards-container" class="container"></div>
+
+    <!-- 3. Static Wish Form Container (Never destroyed on background polling) -->
+    <div id="wish-form-card" class="wish-card" style="display: none;">
+      <div class="wish-section-title">💡 Was möchtest du essen?</div>
+      <div class="wish-form">
+        <div class="form-group">
+          <label for="recipe-select">Rezept auswählen oder eigenes eingeben:</label>
+          <select id="recipe-select">
+            <option value="">-- Rezept auswählen --</option>
+            <option value="__CUSTOM__">+ Eigenen Wunsch eingeben...</option>
+          </select>
+        </div>
+        <div class="form-group" id="custom-title-group" style="display: none;">
+          <input type="text" id="custom-title-input" aria-label="Custom Recipe Title" placeholder="z.B. Pizza bestellen, Lasagne..." />
+        </div>
+        <button class="btn-submit" id="submit-wish-btn" onclick="submitWish()">Wunsch abschicken 💌</button>
+      </div>
+    </div>
+
+    <!-- 4. History Cards Container -->
+    <div id="history-cards-container" class="container"></div>
+  </main>
+
+  <footer>
+    CookArchive &bull; Haushalts-Sync
+  </footer>
+
+  <script>
+    const API_URL = '/.netlify/functions/menu';
+    const CACHE_KEY = 'cookarchive_menu_cache';
+
+    let hasRenderedContent = false;
+    let latestRecord = null;
+    let currentRecipesSignature = '';
+
+    function getTodayIso() {
+      const today = new Date();
+      const offset = today.getTimezoneOffset() * 60000;
+      return new Date(today.getTime() - offset).toISOString().split('T')[0];
+    }
+
+    function loadCachedMenuPlan() {
+      try {
+        const cachedStr = localStorage.getItem(CACHE_KEY);
+        if (cachedStr) {
+          const record = JSON.parse(cachedStr);
+          if (record && record.days) {
+            latestRecord = record;
+            renderMenuPlan(record, true);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to parse cached menu plan:', e);
+      }
+    }
+
+    async function fetchMenuPlan() {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+      try {
+        const response = await fetch(API_URL, {
+          method: 'GET',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          if (!hasRenderedContent) showError("Fehler beim Laden (" + response.status + ")");
+          return;
+        }
+
+        const result = await response.json();
+        if (result && result.record) {
+          latestRecord = result.record;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(result.record));
+          renderMenuPlan(result.record, false);
+        }
+      } catch (err) {
+        clearTimeout(timeoutId);
+        console.error('Failed to sync menu plan:', err);
+        if (!hasRenderedContent) {
+          showError("Verbindungsfehler");
+        }
+      }
+    }
+
+    function showError(msg) {
+      const timeLabel = document.getElementById('update-time');
+      const dot = document.getElementById('status-dot');
+      if (timeLabel) timeLabel.textContent = msg;
+      if (dot) dot.style.backgroundColor = '#ef4444';
+
+      const menuContainer = document.getElementById('menu-cards-container');
+      if (menuContainer && !hasRenderedContent) {
+        menuContainer.innerHTML = `<div style="text-align: center; padding: 40px; color: var(--text-muted);">${escapeHtml(msg)}</div>`;
+      }
+    }
+
+    function renderMenuPlan(data, isFromCache = false) {
+      const menuContainer = document.getElementById('menu-cards-container');
+      const wishesContainer = document.getElementById('wishes-cards-container');
+      const timeLabel = document.getElementById('update-time');
+      const dot = document.getElementById('status-dot');
+
+      if (dot) dot.style.backgroundColor = '#22c55e';
+
+      if (data.lastUpdated) {
+        const date = new Date(data.lastUpdated);
+        const cacheSuffix = isFromCache ? ' (Cache)' : '';
+        timeLabel.textContent = `Aktualisiert ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${cacheSuffix}`;
+      }
+
+      const todayIso = getTodayIso();
+
+      // 1. Render 5-Day Menu Cards
+      menuContainer.innerHTML = '';
+      if (!data.days || data.days.length === 0) {
+        menuContainer.innerHTML = '<div style="text-align: center; padding: 40px;">Noch kein Essensplan vorhanden.</div>';
+      } else {
+        data.days.forEach(day => {
+          if (day.isoDate < todayIso) return;
+
+          const card = document.createElement('div');
+          card.className = 'day-card';
+
+          const dayDate = new Date(day.isoDate + 'T00:00:00');
+          const safeTitle = dayDate.toLocaleDateString('de-DE', { weekday: 'long' });
+          const safeDateStr = dayDate.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+
+          const header = document.createElement('div');
+          header.className = 'day-header';
+          header.innerHTML = `
+            <div class="day-title">${escapeHtml(safeTitle)}</div>
+            <div class="day-date">${escapeHtml(safeDateStr)}</div>
+          `;
+          card.appendChild(header);
+
+          const mealList = document.createElement('div');
+          mealList.className = 'meal-list';
+
+          if (!day.meals || day.meals.length === 0) {
+            mealList.innerHTML = '<div class="empty-state">Kein Essen geplant.</div>';
+          } else {
+            day.meals.forEach(meal => {
+              const item = document.createElement('div');
+              item.className = 'meal-item';
+
+              let imgHtml = '';
+              if (meal.image && meal.image.trim() !== '') {
+                imgHtml = `<img class="meal-img" src="${escapeHtml(meal.image)}" alt="${escapeHtml(meal.title)}" />`;
+              } else {
+                imgHtml = `<div class="meal-img no-image">🍲</div>`;
+              }
+
+              const isToday = day.isoDate === todayIso;
+              let ratingHtml = '';
+              if (isToday && meal.isRecipe === true) {
+                const curRating = getRatingFor(data, meal.title, day.isoDate);
+                ratingHtml = renderStarRatingHtml(meal.title, day.isoDate, curRating);
+              }
+
+              item.innerHTML = `
+                ${imgHtml}
+                <div class="meal-info">
+                  <div class="meal-title">${escapeHtml(meal.title)}</div>
+                  ${ratingHtml}
+                </div>
+              `;
+              mealList.appendChild(item);
+            });
+          }
+
+          card.appendChild(mealList);
+          menuContainer.appendChild(card);
+        });
+      }
+
+      // 2. Render Active Wishes
+      wishesContainer.innerHTML = '';
+      if (data.wishes && data.wishes.length > 0) {
+        const wishCard = document.createElement('div');
+        wishCard.className = 'wish-card';
+
+        const wishHeader = document.createElement('div');
+        wishHeader.className = 'wish-header';
+        wishHeader.innerHTML = `<div class="wish-section-title">✨ Offene Essenswünsche</div>`;
+        wishCard.appendChild(wishHeader);
+
+        const wishList = document.createElement('div');
+        wishList.className = 'wish-list';
+
+        data.wishes.forEach(w => {
+          const wishItem = document.createElement('div');
+          wishItem.className = 'wish-item';
+          wishItem.innerHTML = `
+            <div class="wish-info">
+              <div class="wish-title">${escapeHtml(w.title)}</div>
+            </div>
+          `;
+          wishList.appendChild(wishItem);
+        });
+
+        wishCard.appendChild(wishList);
+        wishesContainer.appendChild(wishCard);
+      }
+
+      // 3. Render Meal History (Last 7 Meals)
+      const historyContainer = document.getElementById('history-cards-container');
+      if (historyContainer) {
+        historyContainer.innerHTML = '';
+        const pastHistory = (data.history || []).filter(item => item.date < todayIso);
+        if (pastHistory.length > 0) {
+          const historyCard = document.createElement('div');
+          historyCard.className = 'wish-card';
+
+          const historyHeader = document.createElement('div');
+          historyHeader.className = 'wish-header';
+          historyHeader.innerHTML = `<div class="wish-section-title">📜 Letzte Gerichte (Verlauf)</div>`;
+          historyCard.appendChild(historyHeader);
+
+          const historyList = document.createElement('div');
+          historyList.className = 'wish-list';
+
+          pastHistory.slice(0, 7).forEach(item => {
+            const historyItem = document.createElement('div');
+            historyItem.className = 'history-item';
+
+            const formattedDate = formatHistoryDate(item.date);
+            let ratingHtml = '';
+            if (item.isRecipe === true) {
+              const curRating = getRatingFor(data, item.title, item.date);
+              ratingHtml = renderStarRatingHtml(item.title, item.date, curRating);
+            }
+
+            historyItem.innerHTML = `
+              <div>
+                <div class="history-title">${escapeHtml(item.title)}</div>
+                ${ratingHtml}
+              </div>
+              <div class="history-date">${escapeHtml(formattedDate)}</div>
+            `;
+            historyList.appendChild(historyItem);
+          });
+
+          historyCard.appendChild(historyList);
+          historyContainer.appendChild(historyCard);
+        }
+      }
+
+      // 3. Update Recipe Dropdown Options (Preserving active dropdown state)
+      updateWishFormOptions(data.recipes || []);
+
+      hasRenderedContent = true;
+    }
+
+    function updateWishFormOptions(recipes) {
+      const formCard = document.getElementById('wish-form-card');
+      const select = document.getElementById('recipe-select');
+      if (!formCard || !select) return;
+
+      formCard.style.display = 'block';
+
+      // Sort recipes A-Z using German locale
+      const sortedRecipes = [...recipes].sort((a, b) =>
+        (a.title || '').localeCompare(b.title || '', 'de', { sensitivity: 'base' })
+      );
+
+      // Create a signature of recipe titles to avoid unnecessary DOM option updates
+      const newSignature = sortedRecipes.map(r => r.title).join('|');
+
+      // Do NOT replace options if select is currently focused or if recipe list hasn't changed
+      if (document.activeElement === select || currentRecipesSignature === newSignature) {
+        return;
+      }
+
+      currentRecipesSignature = newSignature;
+      const currentVal = select.value;
+
+      let html = '<option value="">-- Rezept auswählen --</option>';
+      sortedRecipes.forEach(r => {
+        html += `<option value="${escapeHtml(r.title)}" data-recipe-id="${r.id}">${escapeHtml(r.title)}</option>`;
+      });
+      html += '<option value="__CUSTOM__">+ Eigenen Wunsch eingeben...</option>';
+
+      select.innerHTML = html;
+      if (currentVal) select.value = currentVal;
+    }
+
+    async function submitWish() {
+      const select = document.getElementById('recipe-select');
+      const customInput = document.getElementById('custom-title-input');
+      const submitBtn = document.getElementById('submit-wish-btn');
+
+      let selectedTitle = '';
+      if (select.value === '__CUSTOM__') {
+        selectedTitle = customInput ? customInput.value.trim() : '';
+      } else {
+        selectedTitle = select.value.trim();
+      }
+
+      if (!selectedTitle) {
+        alert('Bitte wähle ein Rezept aus oder gib einen Wunsch ein!');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Wunsch wird gesendet...';
+
+      try {
+        const isCustom = select.value === '__CUSTOM__';
+        const selectedOpt = select.options[select.selectedIndex];
+        const recipeIdAttr = (!isCustom && selectedOpt) ? selectedOpt.getAttribute('data-recipe-id') : null;
+        const recipeId = recipeIdAttr ? parseInt(recipeIdAttr, 10) : null;
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'addWish',
+            title: selectedTitle,
+            recipeId: Number.isNaN(recipeId) ? null : recipeId
+          })
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          if (result && result.record) {
+            latestRecord = result.record;
+            localStorage.setItem(CACHE_KEY, JSON.stringify(result.record));
+            renderMenuPlan(result.record, false);
+          }
+
+          // Reset Form
+          select.value = '';
+          if (customInput) customInput.value = '';
+          const customGroup = document.getElementById('custom-title-group');
+          if (customGroup) customGroup.style.display = 'none';
+
+          alert('Wunsch erfolgreich gesendet! 🍳');
+        } else {
+          throw new Error('POST addWish failed');
+        }
+      } catch (err) {
+        console.error('Error submitting wish:', err);
+        alert('Wunsch konnte nicht gesendet werden. Bitte versuche es erneut.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Wunsch abschicken 💌';
+      }
+    }
+
+    // Event listener for recipe select custom toggle
+    document.addEventListener('DOMContentLoaded', () => {
+      const select = document.getElementById('recipe-select');
+      const customGroup = document.getElementById('custom-title-group');
+      if (select && customGroup) {
+        select.addEventListener('change', () => {
+          if (select.value === '__CUSTOM__') {
+            customGroup.style.display = 'block';
+          } else {
+            customGroup.style.display = 'none';
+          }
+        });
+      }
+    });
+
+    function escapeHtml(str) {
+      return (str || '')
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getRatingFor(data, title, date) {
+      if (!data || !data.ratings) return 0;
+      const match = data.ratings.find(r => r.title === title && r.date === date);
+      return match ? match.rating : 0;
+    }
+
+    function renderStarRatingHtml(title, date, currentRating) {
+      let html = '<div class="star-rating">';
+      const titleEsc = escapeHtml(title);
+      const dateEsc = escapeHtml(date);
+      for (let i = 1; i <= 5; i++) {
+        const filled = i <= currentRating ? 'filled' : '';
+        const icon = i <= currentRating ? '★' : '☆';
+        html += `<span class="star ${filled}" data-title="${titleEsc}" data-date="${dateEsc}" data-rating="${i}" onclick="submitRating(this.dataset.title, this.dataset.date, Number(this.dataset.rating))">${icon}</span>`;
+      }
+      html += '</div>';
+      return html;
+    }
+
+    async function submitRating(title, date, ratingVal) {
+      try {
+        // Optimistic local UI update
+        if (latestRecord) {
+          if (!latestRecord.ratings) latestRecord.ratings = [];
+          const existingIndex = latestRecord.ratings.findIndex(r => r.title === title && r.date === date);
+          const optimisticObj = {
+            id: existingIndex >= 0 ? latestRecord.ratings[existingIndex].id : 'rating_' + Date.now(),
+            title,
+            rating: ratingVal,
+            date,
+            timestamp: Date.now()
+          };
+          if (existingIndex >= 0) {
+            latestRecord.ratings[existingIndex] = optimisticObj;
+          } else {
+            latestRecord.ratings.push(optimisticObj);
+          }
+          localStorage.setItem(CACHE_KEY, JSON.stringify(latestRecord));
+          renderMenuPlan(latestRecord, false);
+        }
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'submitRating',
+            title,
+            date,
+            rating: ratingVal
+          })
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          if (result && result.record) {
+            latestRecord = result.record;
+            localStorage.setItem(CACHE_KEY, JSON.stringify(result.record));
+            renderMenuPlan(result.record, false);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to submit rating:', err);
+      }
+    }
+
+    function formatHistoryDate(isoDate) {
+      if (!isoDate) return '';
+      try {
+        const mealDate = new Date(isoDate + 'T00:00:00');
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const diffTime = today.getTime() - mealDate.getTime();
+        const diffDays = Math.round(diffTime / (1000 * 3600 * 24));
+
+        const formattedDate = mealDate.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+
+        if (diffDays === 0) return `${formattedDate} (Heute)`;
+        if (diffDays === 1) return `${formattedDate} (Gestern)`;
+        if (diffDays > 1) return `${formattedDate} (vor ${diffDays} Tagen)`;
+        return formattedDate;
+      } catch (e) {
+        return isoDate;
+      }
+    }
+
+    // 1. Instant 0ms render from localStorage cache
+    loadCachedMenuPlan();
+
+    // 2. Asynchronous initial fetch
+    fetchMenuPlan();
+
+    // 3. Smart visibility-aware polling (30s, active tab only)
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchMenuPlan();
+      }
+    }, 30000);
+
+    // 4. Immediately refresh when switching back to the tab
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        fetchMenuPlan();
+      }
+    });
+  </script>
+</body>
+</html>

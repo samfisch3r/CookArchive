@@ -42,7 +42,12 @@ object RecipeScraper {
             .replace("\\s+".toRegex(), " ")
             .trim()
 
-    fun scrapeFromUrl(rawUrl: String): ScrapedRecipe? {
+    data class ScrapeFetchResult(
+        val scrapedRecipe: ScrapedRecipe?,
+        val webpageData: WebpageData
+    )
+
+    fun fetchAndScrape(rawUrl: String): ScrapeFetchResult? {
         val url = normalizeUrl(rawUrl)
         return try {
             val doc = Jsoup.connect(url)
@@ -50,62 +55,54 @@ object RecipeScraper {
                 .timeout(12000)
                 .followRedirects(true)
                 .get()
-            
-            // Try structured JSON-LD first
-            val jsonLdTags = doc.select("script[type=application/ld+json]")
-            for (tag in jsonLdTags) {
-                var jsonString = tag.data().ifBlank { tag.html() }.trim()
-                if (jsonString.startsWith("<!--")) {
-                    jsonString = jsonString.removePrefix("<!--").removeSuffix("-->").trim()
-                }
-                if (jsonString.isBlank()) continue
 
-                val jsonToken = try {
-                    JSONTokener(jsonString).nextValue()
-                } catch (_: Exception) {
-                    null
-                } ?: continue
-
-                val found = findRecipeInJson(jsonToken)
-                if (found != null) {
-                    var scraped = parseRecipeJson(found)
-                    if (scraped.ingredients.isNotEmpty() || scraped.steps.isNotEmpty()) {
-                        if (scraped.recipe.imagePath.isNullOrBlank()) {
-                            val fallbackImage = extractMainImageUrl(doc)
-                            if (!fallbackImage.isNullOrBlank()) {
-                                scraped = scraped.copy(recipe = scraped.recipe.copy(imagePath = fallbackImage))
-                            }
-                        }
-                        return scraped
-                    }
-                }
-            }
-
-            null
-        } catch (e: Exception) {
-            Log.e(TAG, "Error scraping URL: $url", e)
-            null
-        }
-    }
-
-    fun fetchWebpageData(rawUrl: String): WebpageData? {
-        val url = normalizeUrl(rawUrl)
-        return try {
-            val doc = Jsoup.connect(url)
-                .userAgent(USER_AGENT)
-                .timeout(12000)
-                .followRedirects(true)
-                .get()
+            val mainImageUrl = extractMainImageUrl(doc)
+            val scraped = extractJsonLdRecipe(doc, mainImageUrl)
             val fullText = doc.body().text()
             val text = if (fullText.length > 20000) fullText.substring(0, 20000) else fullText
-            val mainImageUrl = extractMainImageUrl(doc)
 
-            WebpageData(text = text, mainImageUrl = mainImageUrl)
+            ScrapeFetchResult(
+                scrapedRecipe = scraped,
+                webpageData = WebpageData(text = text, mainImageUrl = mainImageUrl)
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching webpage data: $url", e)
+            Log.e(TAG, "Error fetching/scraping URL: $url", e)
             null
         }
     }
+
+    private fun extractJsonLdRecipe(doc: Document, fallbackImageUrl: String?): ScrapedRecipe? {
+        val jsonLdTags = doc.select("script[type=application/ld+json]")
+        for (tag in jsonLdTags) {
+            var jsonString = tag.data().ifBlank { tag.html() }.trim()
+            if (jsonString.startsWith("<!--")) {
+                jsonString = jsonString.removePrefix("<!--").removeSuffix("-->").trim()
+            }
+            if (jsonString.isBlank()) continue
+
+            val jsonToken = try {
+                JSONTokener(jsonString).nextValue()
+            } catch (_: Exception) {
+                null
+            } ?: continue
+
+            val found = findRecipeInJson(jsonToken)
+            if (found != null) {
+                var scraped = parseRecipeJson(found)
+                if (scraped.ingredients.isNotEmpty() || scraped.steps.isNotEmpty()) {
+                    if (scraped.recipe.imagePath.isNullOrBlank() && !fallbackImageUrl.isNullOrBlank()) {
+                        scraped = scraped.copy(recipe = scraped.recipe.copy(imagePath = fallbackImageUrl))
+                    }
+                    return scraped
+                }
+            }
+        }
+        return null
+    }
+
+    fun scrapeFromUrl(rawUrl: String): ScrapedRecipe? = fetchAndScrape(rawUrl)?.scrapedRecipe
+
+    fun fetchWebpageData(rawUrl: String): WebpageData? = fetchAndScrape(rawUrl)?.webpageData
 
     fun extractMainImageUrl(doc: Document): String? {
         val ogImage = doc.selectFirst("meta[property=og:image]")?.attr("content")

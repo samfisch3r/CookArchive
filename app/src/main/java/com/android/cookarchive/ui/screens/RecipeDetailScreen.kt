@@ -49,6 +49,7 @@ fun RecipeDetailScreen(
     val scaleFactor = servings.toDouble() / baseServings
 
     var showMenuPlanDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -63,7 +64,7 @@ fun RecipeDetailScreen(
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit")
                     }
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = { showDeleteDialog = true }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete")
                     }
                 }
@@ -199,11 +200,8 @@ fun RecipeDetailScreen(
                 ) {
                     Slider(
                         value = servings.toFloat(),
-                        onValueChange = {
-                            val newServings = it.toInt()
-                            servings = newServings
-                            onUpdateServings(newServings)
-                        },
+                        onValueChange = { servings = it.toInt() },
+                        onValueChangeFinished = { onUpdateServings(servings) },
                         valueRange = 1f..maxServingsRange.toFloat(),
                         steps = maxOf(0, maxServingsRange - 2),
                         modifier = Modifier.weight(1f)
@@ -294,6 +292,37 @@ fun RecipeDetailScreen(
                 onConfirm = { date, selectedIngredients ->
                     onAddToMenuPlan(date, selectedIngredients, scaleFactor)
                     showMenuPlanDialog = false
+                }
+            )
+        }
+
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Delete Recipe?") },
+                text = {
+                    Text(
+                        "Are you sure you want to permanently delete \"${recipeWithDetails.recipe.title}\"? This will also remove it from your menu plan."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteDialog = false
+                            onDelete()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) {
+                        Text("Delete")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("Cancel")
+                    }
                 }
             )
         }
