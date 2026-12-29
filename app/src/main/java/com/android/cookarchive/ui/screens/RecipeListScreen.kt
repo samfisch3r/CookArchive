@@ -51,7 +51,6 @@ enum class SortMode(val label: String) {
     MOST_RECENTLY_COOKED("Recently Cooked")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeListScreen(
     recipes: List<RecipeWithDetails>,

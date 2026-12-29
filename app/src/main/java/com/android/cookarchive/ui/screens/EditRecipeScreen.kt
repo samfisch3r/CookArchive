@@ -40,7 +40,6 @@ private data class EditableIngredient(
     val unit: String
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditRecipeScreen(
     recipeWithDetails: RecipeWithDetails,

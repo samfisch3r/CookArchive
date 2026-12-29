@@ -100,10 +100,6 @@ object RecipeScraper {
         return null
     }
 
-    fun scrapeFromUrl(rawUrl: String): ScrapedRecipe? = fetchAndScrape(rawUrl)?.scrapedRecipe
-
-    fun fetchWebpageData(rawUrl: String): WebpageData? = fetchAndScrape(rawUrl)?.webpageData
-
     fun extractMainImageUrl(doc: Document): String? {
         val ogImage = doc.selectFirst("meta[property=og:image]")?.attr("content")
             ?: doc.selectFirst("meta[name=og:image]")?.attr("content")
@@ -193,6 +189,7 @@ object RecipeScraper {
                     if (result != null) return result
                 }
             }
+            else -> Unit
         }
         return null
     }
@@ -233,6 +230,7 @@ object RecipeScraper {
 
     private fun extractCategory(json: JSONObject): String {
         return when (val catObj = json.opt("recipeCategory")) {
+            null -> "Allgemein"
             is String -> catObj.cleanSpaces()
             is JSONArray -> {
                 val list = mutableListOf<String>()
@@ -248,8 +246,9 @@ object RecipeScraper {
 
     private fun extractServings(json: JSONObject): Int {
         val raw = when (val yieldObj = json.opt("recipeYield")) {
+            null -> "4"
             is JSONArray -> if (yieldObj.length() > 0) yieldObj.opt(0).toString() else "4"
-            else -> yieldObj?.toString() ?: "4"
+            else -> yieldObj.toString()
         }
         val digits = raw.filter { it.isDigit() }
         return digits.toIntOrNull() ?: 4
@@ -286,6 +285,7 @@ object RecipeScraper {
                     ))
                 }
             }
+            else -> Unit
         }
     }
 

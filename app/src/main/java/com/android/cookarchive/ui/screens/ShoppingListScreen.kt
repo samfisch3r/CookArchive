@@ -25,7 +25,6 @@ import com.android.cookarchive.data.entities.ShoppingListItem
 import java.text.Collator
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShoppingListScreen(
     shoppingItems: List<ShoppingListItem>,

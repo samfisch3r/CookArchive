@@ -28,8 +28,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeDetailScreen(
     recipeWithDetails: RecipeWithDetails,
@@ -45,7 +45,14 @@ fun RecipeDetailScreen(
     val baseServings = recipeWithDetails.recipe.defaultServings.coerceAtLeast(1)
     val initialServings = recipeWithDetails.currentOrBaseServings
     val maxServingsRange = maxOf(6, baseServings, initialServings)
-    var servings by remember(recipeWithDetails.recipe.id, initialServings) { mutableIntStateOf(initialServings) }
+    val sliderState = remember(recipeWithDetails.recipe.id, initialServings, maxServingsRange) {
+        SliderState(
+            value = initialServings.toFloat(),
+            steps = maxOf(0, maxServingsRange - 2),
+            trackRange = 1f..maxServingsRange.toFloat()
+        )
+    }
+    val servings = sliderState.value.roundToInt()
     val scaleFactor = servings.toDouble() / baseServings
 
     var showMenuPlanDialog by remember { mutableStateOf(false) }
@@ -199,11 +206,9 @@ fun RecipeDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Slider(
-                        value = servings.toFloat(),
-                        onValueChange = { servings = it.toInt() },
-                        onValueChangeFinished = { onUpdateServings(servings) },
-                        valueRange = 1f..maxServingsRange.toFloat(),
-                        steps = maxOf(0, maxServingsRange - 2),
+                        state = sliderState,
+                        onValueChange = { sliderState.value = it },
+                        onValueChangeFinished = { onUpdateServings(sliderState.value.roundToInt()) },
                         modifier = Modifier.weight(1f)
                     )
                     Text(text = "$servings Servings", modifier = Modifier.padding(start = 8.dp))

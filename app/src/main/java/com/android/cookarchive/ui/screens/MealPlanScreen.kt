@@ -68,7 +68,6 @@ fun getNext5Days(today: LocalDate = LocalDate.now()): List<DaySlot> {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MealPlanScreen(
     mealPlans: List<MealPlanWithRecipe>,
