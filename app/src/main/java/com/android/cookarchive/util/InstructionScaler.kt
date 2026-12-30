@@ -11,6 +11,8 @@ object InstructionScaler {
         """(?i)\b(\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)\s*([a-zäöü°]+)\b"""
     )
 
+    private val LOCKED_SEGMENT_REGEX = Pattern.compile("""\{([^{}]+)\}""")
+
     private val SCALABLE_UNITS = setOf(
         "ml", "cl", "dl", "l", "g", "kg", "mg", "oz", "floz", "fl", "lb", "lbs",
         "tbsp", "tsp", "el", "tl", "cup", "cups", "pt", "pint", "pints", "qt", "quart",
@@ -18,15 +20,42 @@ object InstructionScaler {
         "deciliter", "deciliters", "deziliter", "centiliter",
         "teaspoon", "teaspoons", "tablespoon", "tablespoons",
         "clove", "cloves", "zehe", "zehen", "prise", "prisen", "messerspitze", "msp",
-        "stk", "stück", "stueck", "dosis", "dose", "dosen", "becher", "packung", "pck", "tl", "el"
+        "stk", "stück", "stueck", "dosis", "dose", "dosen", "becher", "packung", "pck"
     )
 
     fun scaleInstruction(instructionText: String, scaleFactor: Double): String {
-        if (instructionText.isBlank() || scaleFactor <= 0.0 || abs(scaleFactor - 1.0) < 0.001) {
+        if (instructionText.isBlank()) {
             return instructionText
         }
 
-        val matcher = QUANTITY_UNIT_REGEX.matcher(instructionText)
+        val shouldScale = scaleFactor > 0.0 && abs(scaleFactor - 1.0) >= 0.001
+        val lockMatcher = LOCKED_SEGMENT_REGEX.matcher(instructionText)
+
+        if (!lockMatcher.find()) {
+            return if (shouldScale) scaleUnlockedSegment(instructionText, scaleFactor) else instructionText
+        }
+
+        val result = StringBuilder(instructionText.length)
+        var lastIndex = 0
+        do {
+            val unlocked = instructionText.substring(lastIndex, lockMatcher.start())
+            if (unlocked.isNotEmpty()) {
+                result.append(if (shouldScale) scaleUnlockedSegment(unlocked, scaleFactor) else unlocked)
+            }
+            // Keep locked content verbatim and strip the surrounding { }
+            result.append(lockMatcher.group(1) ?: "")
+            lastIndex = lockMatcher.end()
+        } while (lockMatcher.find())
+
+        if (lastIndex < instructionText.length) {
+            val tail = instructionText.substring(lastIndex)
+            result.append(if (shouldScale) scaleUnlockedSegment(tail, scaleFactor) else tail)
+        }
+        return result.toString()
+    }
+
+    private fun scaleUnlockedSegment(segment: String, scaleFactor: Double): String {
+        val matcher = QUANTITY_UNIT_REGEX.matcher(segment)
         val sb = StringBuffer()
 
         while (matcher.find()) {

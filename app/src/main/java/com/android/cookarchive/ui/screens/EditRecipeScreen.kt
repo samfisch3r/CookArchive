@@ -355,25 +355,32 @@ fun EditRecipeScreen(
             }
             
             item(key = "header_steps_label") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Instructions", style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = {
-                        steps.add(
-                            InstructionStep(
-                                recipeId = recipeWithDetails.recipe.id,
-                                stepNumber = steps.size + 1,
-                                instructionText = ""
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Instructions", style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = {
+                            steps.add(
+                                InstructionStep(
+                                    recipeId = recipeWithDetails.recipe.id,
+                                    stepNumber = steps.size + 1,
+                                    instructionText = ""
+                                )
                             )
-                        )
-                    }) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Step")
+                        }) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Step")
+                        }
                     }
+                    Text(
+                        text = "Tip: Wrap fixed values in {curly braces} (e.g. {2 l}) so they don't scale with servings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             
